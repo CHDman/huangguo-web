@@ -128,7 +128,9 @@ function shapeResponse(path, raw) {
   // 分类 / 搜索 / 榜单：items -> list
   if (d.items) {
     const pg = d.pagination || {};
-    return { list: d.items.map(fromItem), total: pg.total || 0, page: pg.page || 1 };
+    const _size = pg.size || 50;
+    const _pages = pg.pages || (pg.total ? Math.ceil(pg.total / _size) : 1);
+    return { list: d.items.map(fromItem), total: pg.total || 0, page: pg.page || 1, pagecount: _pages };
   }
   if (d.id) return { list: [fromItem(d)], total: 1 };
   return raw;
