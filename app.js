@@ -143,8 +143,10 @@ async function api(path, options) {
     if (!r.ok) throw Error('HTTP ' + r.status);
     return shapeResponse(path, await r.json());
   } catch (e) {
-    // 直连失败才回落 Worker，路径用原始的 Worker 风格
-    const r2 = await fetch(WORKER + '/api' + path, Object.assign({ headers: Object.assign({}, UA_HEADERS) }, options || {}));
+    // 直连失败才回落 Worker：带上 HMAC 签名与来源（Worker 只认自己站点）
+    const sig = await signHeaders('/api' + path);
+    const headers = Object.assign({ 'Accept': 'application/json, text/plain, */*' }, sig, (options && options.headers) || {});
+    const r2 = await fetch(WORKER + '/api' + path, Object.assign({}, options || {}, { headers }));
     if (!r2.ok) throw e;
     return await r2.json();
   }
