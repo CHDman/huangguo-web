@@ -138,17 +138,20 @@ function shapeResponse(path, raw) {
 async function api(path, options) {
   const target = translatePath(path);
   const url = SITE + '/api' + target;
+  // 先试直连源站（海外/能直连的机器走这条最快），4 秒超时
+  const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const to = ctrl ? setTimeout(function(){ ctrl.abort(); }, 4000) : null;
   try {
-    const r = await fetch(url, Object.assign({ headers: Object.assign({}, UA_HEADERS) }, options || {}));
+    const r = await fetch(url, Object.assign({ signal: ctrl ? ctrl.signal : undefined, headers: Object.assign({}, UA_HEADERS) }, options || {}));
+    if (to) clearTimeout(to);
     if (!r.ok) throw Error('HTTP ' + r.status);
     return shapeResponse(path, await r.json());
   } catch (e) {
-    // 直连失败才回落 Worker：带上 HMAC 签名与来源（Worker 只认自己站点）
-    const sig = await signHeaders('/api' + path);
-    const headers = Object.assign({ 'Accept': 'application/json, text/plain, */*' }, sig, (options && options.headers) || {});
-    const r2 = await fetch(WORKER + '/api' + path, Object.assign({}, options || {}, { headers }));
+    if (to) clearTimeout(to);
+    // 直连失败（国内机器基本都不通）：经 Worker /raw 反代源站 JSON，结构与直连一致
+    const r2 = await fetch(WORKER + '/raw?url=' + encodeURIComponent(url), Object.assign({ headers: Object.assign({}, UA_HEADERS) }, options || {}));
     if (!r2.ok) throw e;
-    return await r2.json();
+    return shapeResponse(path, await r2.json());
   }
 }
 
